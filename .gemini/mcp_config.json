@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "todo-mcp": {
+      "command": "node",
+      "args": [
+        "/Users/zaheershaikh/.antigravity-ide/extensions/hurtis.todo-2.0.0-universal/bin/todo-mcp.js",
+        "--workspace",
+        "/Users/zaheershaikh/Downloads/unknow-name/worker"
+      ]
+    }
+  }
+}

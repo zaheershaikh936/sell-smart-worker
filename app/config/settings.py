@@ -1,0 +1,50 @@
+"""The only place that reads environment variables."""
+
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
+
+    app_env: Literal["development", "test", "production"] = "development"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # Comma-separated list of browser origins.
+    cors_origin: Annotated[list[str], NoDecode] = Field(default=["http://localhost:3000"])
+    internal_api_key: SecretStr = Field(min_length=32)
+    mongodb_uri: SecretStr | None = None
+    redis_url: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
+    groq_model: str = "openai/gpt-oss-120b"
+    # How far under the lowest matching price to suggest.
+    price_undercut_percent: float = Field(default=1.0, ge=0, le=50)
+
+    @field_validator("cors_origin", mode="before")
+    @classmethod
+    def split_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [item.strip().rstrip("/") for item in value.split(",") if item.strip()]
+        return value
+
+    @field_validator("cors_origin")
+    @classmethod
+    def reject_wildcard(cls, value: list[str]) -> list[str]:
+        if "*" in value:
+            raise ValueError("list exact origins; '*' is not allowed with credentials")
+        return value
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return self.cors_origin
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

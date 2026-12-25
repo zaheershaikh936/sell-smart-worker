@@ -1,0 +1,5 @@
+APP_NAME = "SellSmart Worker"
+API_PREFIX = "/api/v1"
+INTERNAL_API_KEY_HEADER = "X-Internal-Api-Key"
+REQUEST_ID_HEADER = "X-Request-ID"
+DEPENDENCY_TIMEOUT_SECONDS = 3

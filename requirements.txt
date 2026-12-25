@@ -1,0 +1,5 @@
+fastapi[standard]~=0.168.4
+pydantic-settings~=2.16
+pymongo~=4.0
+redis>=5
+groq>=1.0

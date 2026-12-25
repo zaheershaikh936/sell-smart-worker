@@ -1,0 +1,14 @@
+[Unit]
+Description=SellSmart Worker (FastAPI)
+After=network.target
+
+[Service]
+User=sellsmart
+WorkingDirectory=/opt/sellsmart-worker
+# Settings are read from .env in the working directory.
+ExecStart=/opt/sellsmart-worker/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 5000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
