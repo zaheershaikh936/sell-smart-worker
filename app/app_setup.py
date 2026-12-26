@@ -11,6 +11,7 @@ from app.common.constants import API_PREFIX, APP_NAME, INTERNAL_API_KEY_HEADER
 from app.common.errors import register_exception_handlers
 from app.common.logging import configure_logging
 from app.common.middleware import RequestMiddleware
+from app.common.monitoring import init_monitoring
 from app.config.settings import Settings, get_settings
 from app.database.connections import Connections
 from app.integrations.browser.client import BrowserClient
@@ -32,6 +33,8 @@ from app.modules.scrapping.amazon.controller import router as amazon_router
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
+    # Before FastAPI() is built, so Sentry can instrument it.
+    init_monitoring(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     # Comma-separated list of browser origins.
     cors_origin: Annotated[list[str], NoDecode] = Field(default=["http://localhost:3000"])
     internal_api_key: SecretStr = Field(min_length=32)
+    # Errors are reported to Sentry only when this is set.
+    sentry_dsn: SecretStr | None = None
     mongodb_uri: SecretStr | None = None
     redis_url: SecretStr | None = None
     # Main LLM. Groq is the backup and does the web search.
