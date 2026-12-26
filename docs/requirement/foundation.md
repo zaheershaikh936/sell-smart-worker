@@ -13,3 +13,5 @@
 - 2026-12-26: added Sentry (errors, traces, warning and error logs). Off without
   `SENTRY_DSN` and in tests. Bodies, headers, cookies, query strings, local
   variables and model prompts or answers are not collected.
+- 2026-12-26: named spans (`worker.*`), JSON logs in production, configurable
+  trace sample rate, health checks not traced, no trace headers to outside sites.

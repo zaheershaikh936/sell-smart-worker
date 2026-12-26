@@ -1,6 +1,7 @@
 import json
 import logging
 
+from app.common.tracing import traced
 from app.integrations.llm.client import LlmClient, LlmError, LlmNotConfiguredError
 from app.modules.pricing.calculator import quoted_prices, suggest_price
 from app.modules.pricing.dto import Listing, PriceMatches, SuggestPriceRequest
@@ -23,6 +24,7 @@ class PricingService:
         self._llm = llm
         self._undercut_percent = undercut_percent
 
+    @traced("worker.product_research")
     async def suggest(self, request: SuggestPriceRequest) -> float:
         listings = _priced_listings(request)
         notes = await self._research(request.product_name)

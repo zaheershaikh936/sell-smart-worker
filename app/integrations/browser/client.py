@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 from playwright.async_api import Browser, Error, Page, Playwright, Route, async_playwright
 
+from app.common.tracing import traced
+
 PAGE_TIMEOUT_MS = 45_000
 ELEMENT_TIMEOUT_MS = 8_000
 # Each open page costs memory, so only a few load at once.
@@ -38,6 +40,7 @@ class BrowserClient:
         self._starting = asyncio.Lock()
         self._pages = asyncio.Semaphore(MAX_PAGES)
 
+    @traced("worker.page_load")
     async def load(self, url: str, *, locale: str, wait_for: str | None = None) -> LoadedPage:
         """Loads a page in a fresh session. `wait_for` is a selector that may
         appear late; the page is returned even if it never does."""

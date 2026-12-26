@@ -3,6 +3,7 @@ import json
 import logging
 
 from app.common.cache import ResultCache
+from app.common.tracing import traced
 from app.integrations.llm.client import LlmClient, LlmError
 from app.modules.product_form.dto import ProductForm
 from app.modules.product_form.grounding import ground
@@ -22,6 +23,7 @@ class ProductFormService:
         self._llm = llm
         self._cache = cache
 
+    @traced("worker.product_form")
     async def questions(self, product_name: str) -> ProductForm:
         key = " ".join(product_name.lower().split())
         if saved := self._cache.get(key):

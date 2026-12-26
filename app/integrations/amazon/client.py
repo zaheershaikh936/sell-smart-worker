@@ -2,6 +2,7 @@
 
 from urllib.parse import urlencode, urlsplit
 
+from app.common.tracing import traced
 from app.integrations.browser.client import BrowserClient, BrowserError, LoadedPage
 
 HOST = "www.amazon.ae"
@@ -32,6 +33,7 @@ class AmazonClient:
     async def product_page(self, asin: str) -> str:
         return await self._load(f"{BASE_URL}/dp/{asin}?language=en_AE", REVIEW_SELECTOR)
 
+    @traced("worker.amazon_search")
     async def search_page(
         self, query: str, price_minor: tuple[int, int] | None = None, page: int = 1
     ) -> str:

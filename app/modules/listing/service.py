@@ -5,6 +5,7 @@ from datetime import date
 
 from pydantic import BaseModel, ValidationError
 
+from app.common.tracing import traced
 from app.integrations.llm.client import LlmClient, LlmError
 from app.modules.listing.dto import (
     SUGGESTIONS,
@@ -75,6 +76,7 @@ class ListingService:
                 yield event
         yield "done", _ranked(draft, request)
 
+    @traced("worker.listing_research")
     async def _research(self, request: SuggestListingRequest, today: date) -> str:
         # No fallback: without research the specifications would be guesses.
         references = [title[:REFERENCE_CHARS] for title in request.reference_titles]
