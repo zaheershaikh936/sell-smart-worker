@@ -3,3 +3,6 @@ pydantic-settings~=2.16
 pymongo~=4.0
 redis>=5
 groq>=1.0
+httpx>=0.29
+playwright~=1.66
+beautifulsoup4~=4.15

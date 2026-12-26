@@ -6,6 +6,7 @@ PYTHON ?= python3.13
 install:
 	$(PYTHON) -m venv .venv
 	$(BIN)/pip install -r requirements-dev.txt
+	$(BIN)/playwright install chromium
 
 dev:
 	$(BIN)/fastapi dev app/main.py --port 5000

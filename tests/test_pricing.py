@@ -31,7 +31,9 @@ class FakeLlm(LlmClient):
             raise LlmError("search failed")
         return self._notes
 
-    async def extract[T: BaseModel](self, *, system: str, user: str, schema: type[T]) -> T:
+    async def extract[T: BaseModel](
+        self, *, system: str, user: str, schema: type[T], attempt_seconds: float | None = None
+    ) -> T:
         return schema.model_validate(self._matches.model_dump())
 
 
@@ -62,7 +64,7 @@ def test_nothing_comparable_is_404(app: FastAPI) -> None:
 
 
 def test_without_a_key_is_503(app: FastAPI) -> None:
-    assert post(app, LlmClient(None, "model")).status_code == 503
+    assert post(app, LlmClient([])).status_code == 503
 
 
 def test_input_and_key_are_checked(client: TestClient) -> None:

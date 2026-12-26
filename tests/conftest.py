@@ -19,7 +19,7 @@ def make_settings(**overrides: object) -> Settings:
 @pytest.fixture
 def app() -> FastAPI:
     settings = make_settings(
-        cors_origin=ORIGIN, mongodb_uri=None, redis_url=None, groq_api_key=None
+        cors_origin=ORIGIN, mongodb_uri=None, redis_url=None, groq_api_key=None, gemini_api_key=None
     )
     return create_app(settings)
 
