@@ -6,6 +6,7 @@ After=network.target
 User=sellsmart
 WorkingDirectory=/opt/sellsmart-worker
 # Settings are read from .env in the working directory.
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/sellsmart-worker/.browsers
 ExecStart=/opt/sellsmart-worker/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 5000
 Restart=always
 RestartSec=5

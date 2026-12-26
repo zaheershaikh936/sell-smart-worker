@@ -1,137 +1,126 @@
 """The one way to call the LLM. Reuse it from any module through `LlmDep`.
 
-text = await llm.complete(system="...", user="...")
-async for piece in llm.stream(system="...", user="..."): ...
-notes = await llm.search_web(system="...", user="...")
-result = await llm.extract(system="...", user="...", schema=MyModel)
+    text = await llm.complete(system="...", user="...")
+    async for piece in llm.stream(system="...", user="..."): ...
+    notes = await llm.search_web(system="...", user="...")
+    result = await llm.extract(system="...", user="...", schema=MyModel)
+
+Providers are tried in order: the next one is used when a call fails. To add one,
+subclass `LlmProvider` and list it in `build_llm_client`.
 """
 
-from collections.abc import AsyncIterator, Iterator
-from contextlib import contextmanager
-from typing import Annotated, Any
+import asyncio
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import Annotated
 
-import groq
 from fastapi import Depends, Request
-from groq import AsyncGroq
-from pydantic import BaseModel, SecretStr, ValidationError
+from pydantic import BaseModel, ValidationError
 
-TIMEOUT_SECONDS = 60
-MAX_RETRIES = 1
-MAX_OUTPUT_TOKENS = 4096
+from app.config.settings import Settings
+from app.integrations.llm.gemini_provider import GeminiProvider
+from app.integrations.llm.groq_provider import GroqProvider
+from app.integrations.llm.provider import (
+    LlmError,
+    LlmNotConfiguredError,
+    LlmProvider,
+    LlmRateLimitedError,
+)
 
+__all__ = [
+    "LlmClient",
+    "LlmDep",
+    "LlmError",
+    "LlmNotConfiguredError",
+    "LlmRateLimitedError",
+    "build_llm_client",
+    "get_llm_client",
+]
 
-class LlmError(Exception):
-    """The LLM call failed or gave an unusable answer."""
-
-
-class LlmNotConfiguredError(LlmError):
-    pass
-
-
-class LlmRateLimitedError(LlmError):
-    pass
+logger = logging.getLogger(__name__)
 
 
 class LlmClient:
-    def __init__(
-        self, api_key: SecretStr | None, model: str, client: AsyncGroq | None = None
-    ) -> None:
-        self._model = model
-        self._client = client
-        if client is None and api_key:
-            self._client = AsyncGroq(
-                api_key=api_key.get_secret_value(),
-                timeout=TIMEOUT_SECONDS,
-                max_retries=MAX_RETRIES,
-            )
+    def __init__(self, providers: list[LlmProvider]) -> None:
+        self._providers = providers
 
     async def complete(self, *, system: str, user: str) -> str:
         """A plain text answer."""
-        return await self._create(system, user)
+        return await self._first(self._providers, lambda p: p.generate(system, user))
+
+    async def search_web(self, *, system: str, user: str) -> str:
+        """A text answer based on a web search."""
+        searchers = [p for p in self._providers if p.can_search]
+        return await self._first(searchers, lambda p: p.search_web(system, user))
+
+    async def extract[T: BaseModel](
+        self, *, system: str, user: str, schema: type[T], attempt_seconds: float | None = None
+    ) -> T:
+        """An answer that matches `schema`. Its fields need no defaults and
+        it must set `extra="forbid"` (Groq strict mode). With `attempt_seconds`,
+        a slower provider is given up on and the next one is tried."""
+
+        async def call(provider: LlmProvider) -> T:
+            try:
+                async with asyncio.timeout(attempt_seconds):
+                    content = await provider.generate(system, user, schema.model_json_schema())
+            except TimeoutError as error:
+                raise LlmError("The LLM call took too long") from error
+            try:
+                return schema.model_validate_json(content)
+            except ValidationError as error:
+                raise LlmError("The LLM answer did not match the expected shape") from error
+
+        return await self._first(self._providers, call)
 
     async def stream(self, *, system: str, user: str) -> AsyncIterator[str]:
         """A plain text answer, piece by piece as it is written."""
-        client = self._require_client()
-        with _llm_errors():
-            chunks = await client.chat.completions.create(
-                **self._request(system, user), stream=True
-            )
-            async for chunk in chunks:
-                if chunk.choices and (piece := chunk.choices[0].delta.content):
+        failure: LlmError = LlmNotConfiguredError("No LLM API key is set")
+        for provider in self._providers:
+            started = False
+            try:
+                async for piece in provider.stream(system, user):
+                    started = True
                     yield piece
-
-    async def search_web(self, *, system: str, user: str) -> str:
-        """A text answer based on Groq's built-in browser search."""
-        options: dict[str, Any] = {
-            "tools": [{"type": "browser_search"}],
-            "tool_choice": "required",
-        }
-        try:
-            return await self._create(system, user, **options)
-        except LlmError as error:
-            # Browser search sometimes writes a reply Groq cannot parse.
-            if not isinstance(error.__cause__, groq.BadRequestError):
-                raise
-            return await self._create(system, user, **options)
-
-    async def extract[T: BaseModel](self, *, system: str, user: str, schema: type[T]) -> T:
-        """An answer that matches `schema`. Its fields need no defaults and
-        it must set `extra="forbid"` (Groq strict mode)."""
-        response_format = {
-            "type": "json_schema",
-            "json_schema": {
-                "name": schema.__name__,
-                "strict": True,
-                "schema": schema.model_json_schema(),
-            },
-        }
-        content = await self._create(system, user, response_format=response_format)
-        try:
-            return schema.model_validate_json(content)
-        except ValidationError as error:
-            raise LlmError("The LLM answer did not match the expected shape") from error
+                return
+            except LlmError as error:
+                # Text already sent cannot be taken back, so no switching now.
+                if started:
+                    raise
+                failure = _failed(provider, error)
+        raise failure
 
     async def close(self) -> None:
-        if self._client:
-            await self._client.close()
+        for provider in self._providers:
+            await provider.close()
 
-    def _require_client(self) -> AsyncGroq:
-        if self._client is None:
-            raise LlmNotConfiguredError("GROQ_API_KEY is not set")
-        return self._client
-
-    def _request(self, system: str, user: str) -> dict[str, Any]:
-        return {
-            "model": self._model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            "temperature": 0,
-            "reasoning_effort": "low",
-            "max_completion_tokens": MAX_OUTPUT_TOKENS,
-        }
-
-    async def _create(self, system: str, user: str, **options: Any) -> str:
-        client = self._require_client()
-        with _llm_errors():
-            response = await client.chat.completions.create(
-                **self._request(system, user), **options
-            )
-        content = response.choices[0].message.content
-        if not content:
-            raise LlmError("The LLM returned an empty answer")
-        return str(content)
+    async def _first[T](
+        self, providers: list[LlmProvider], call: Callable[[LlmProvider], Awaitable[T]]
+    ) -> T:
+        failure: LlmError = LlmNotConfiguredError("No LLM API key is set")
+        for provider in providers:
+            try:
+                return await call(provider)
+            except LlmError as error:
+                failure = _failed(provider, error)
+        raise failure
 
 
-@contextmanager
-def _llm_errors() -> Iterator[None]:
-    try:
-        yield
-    except groq.RateLimitError as error:
-        raise LlmRateLimitedError("The LLM rate limit was reached") from error
-    except groq.APIError as error:
-        raise LlmError(f"The LLM call failed ({type(error).__name__})") from error
+def _failed(provider: LlmProvider, error: LlmError) -> LlmError:
+    logger.warning("LLM provider %s failed: %s", provider.name, error)
+    return error
+
+
+def build_llm_client(settings: Settings) -> LlmClient:
+    """Gemini models first, then Groq models. A provider without a key is left out."""
+    providers: list[LlmProvider] = []
+    if settings.gemini_api_key:
+        for model in (settings.gemini_model, settings.gemini_backup_model):
+            providers.append(GeminiProvider(settings.gemini_api_key, model))
+    if settings.groq_api_key:
+        for model in (settings.groq_model, settings.groq_backup_model):
+            providers.append(GroqProvider(settings.groq_api_key, model))
+    return LlmClient(providers)
 
 
 def get_llm_client(request: Request) -> LlmClient:

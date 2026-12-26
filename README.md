@@ -1,7 +1,7 @@
+start the server: .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 # SellSmart Worker
 
 FastAPI service (Python 3.12 or newer).
-
 ## Run
 ```bash
 make install              # create .venv and install packages
@@ -22,12 +22,15 @@ app/
 ├─ config/            # validated settings
 ├─ common/            # responses, errors, logging, security, constants
 ├─ database/          # MongoDB and Redis connections
-├─ integrations/llm/  # reusable Groq LLM client
+├─ integrations/llm/  # reusable LLM client: Gemini, with Groq as backup
 └─ modules/
    ├─ health/         # liveness and readiness
    ├─ internal/       # service-to-service routes (API key)
    ├─ pricing/        # price suggestion (Groq)
-   └─ listing/        # titles, descriptions and tags (Groq)
+   ├─ listing/        # titles, descriptions and tags
+   ├─ offers/         # festival offers
+   ├─ identity/       # what identifies a product
+   └─ scrapping/amazon/  # ratings and reviews from amazon.ae
 tests/
 docs/                 # coding rules and requirements
 ```
@@ -48,13 +51,15 @@ CORS only limits browsers; it does not replace the API key.
    ```
 2. Copy the code (from your computer, inside this folder):
    ```bash
-   rsync -av --exclude .venv --exclude .env --exclude '*cache*' ./ USER@SERVER_IP:/opt/sellsmart-worker/
+   rsync -av --exclude .venv --exclude .env --exclude '*cache*' --exclude .browsers ./ USER@SERVER_IP:/opt/sellsmart-worker/
    ```
 3. Install packages and configure (on the server):
    ```bash
    cd /opt/sellsmart-worker
    python3 -m venv .venv
    .venv/bin/pip install -r requirements.txt
+   sudo .venv/bin/playwright install-deps chromium
+   PLAYWRIGHT_BROWSERS_PATH=$PWD/.browsers .venv/bin/playwright install chromium
    cp -n .env.example .env
    nano .env   # APP_ENV=production, INTERNAL_API_KEY, CORS_ORIGIN
    sudo chown sellsmart .env && sudo chmod 600 .env
@@ -103,3 +108,41 @@ answers with Server-Sent Events (`curl -N` to watch):
 | `tags` | `{ index, tags }` |
 | `done` | standard success shape; `data` has `score`, `checks` and the ranked lists |
 | `error` | `{ status, success: false, message }` |
+
+## LLM providers
+`client.py` tries Gemini (`GEMINI_API_KEY`, `GEMINI_MODEL`) and then Groq
+(`GROQ_API_KEY`, `GROQ_MODEL`). Web search always uses Groq. To add a provider,
+subclass `LlmProvider` and list it in `build_llm_client`.
+
+Order: the Gemini model, the Gemini backup model, the Groq model, the Groq backup
+model. Web search uses the two Groq models.
+
+## Suggest festival offers
+`POST /api/v1/offers/suggest` with `{ productName, priceAed, minOffersPerFestival,
+festivals, offerTypes }`. Returns `data.festivals[].offers[]` with `offerType`,
+`title`, `tag`, `description`, `discountPercent` and `isBest`. Offers outside
+`offerTypes` or their discount ranges are never returned.
+
+## Amazon ratings and reviews (amazon.ae)
+Needs Chromium once: `.venv/bin/playwright install chromium`.
+
+`GET /api/v1/scrapping/amazon/reviews/{asin}[?refresh=true]` with the
+`X-Internal-Api-Key` header. Returns `title`, `rating`, `ratingCount`,
+`ratingBreakdown` and `reviews`. Results are cached in memory for 1 hour.
+
+Only the reviews shown on the product page are returned (about 13): Amazon
+requires a sign-in for the full list. Amazon's terms do not allow scraping; it
+may refuse requests (502), and a change to its HTML can break the parser.
+
+## Amazon competitors (stream)
+`POST /api/v1/scrapping/amazon/competitors` with `{ "asins": ["..."], "limit": 5 }`
+(1–20 ASINs). Server-Sent Events: `product` or `failed` for each ASIN as it
+finishes, then `done`.
+
+## Product questions
+`POST /api/v1/product-form/questions` with `{ "productName": "iphone 17" }` returns
+the questions that pin down the exact product (see `docs/requirement/product-form.md`).
+
+## Competitor count
+`POST /api/v1/competitor-count` returns listing counts for Amazon.ae and Noon
+(see `docs/requirement/competitor-count.md`).
