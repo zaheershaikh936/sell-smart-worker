@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     internal_api_key: SecretStr = Field(min_length=32)
     # Errors are reported to Sentry only when this is set.
     sentry_dsn: SecretStr | None = None
+    # Share of requests traced. Default: 1 locally, 0.1 in production.
+    sentry_traces_sample_rate: float | None = Field(default=None, ge=0, le=1)
     mongodb_uri: SecretStr | None = None
     redis_url: SecretStr | None = None
     # Main LLM. Groq is the backup and does the web search.

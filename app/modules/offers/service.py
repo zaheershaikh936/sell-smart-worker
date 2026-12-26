@@ -1,5 +1,6 @@
 from datetime import date
 
+from app.common.tracing import traced
 from app.integrations.llm.client import LlmClient, LlmError
 from app.modules.offers.dto import (
     FestivalOffers,
@@ -17,6 +18,7 @@ class OffersService:
     def __init__(self, llm: LlmClient) -> None:
         self._llm = llm
 
+    @traced("worker.offers")
     async def suggest(self, request: SuggestOffersRequest) -> Offers:
         system = system_prompt(date.today(), request.min_offers_per_festival)
         user = request.model_dump_json(by_alias=True)

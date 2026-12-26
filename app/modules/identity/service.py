@@ -1,6 +1,7 @@
 import json
 
 from app.common.grounding import NameWords
+from app.common.tracing import traced
 from app.integrations.llm.client import LlmClient, LlmError
 from app.modules.identity.dto import ProductIdentity
 from app.modules.identity.prompts import SYSTEM
@@ -14,6 +15,7 @@ class IdentityService:
     def __init__(self, llm: LlmClient) -> None:
         self._llm = llm
 
+    @traced("worker.identity")
     async def extract(self, product_name: str) -> ProductIdentity:
         draft = await self._llm.extract(
             system=SYSTEM,

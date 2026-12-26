@@ -31,5 +31,13 @@ class RequestMiddleware(BaseHTTPMiddleware):
             response.status_code,
             (time.perf_counter() - started) * 1000,
             request_id,
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                # The route template groups requests; the address may hold ids.
+                "route": getattr(request.scope.get("route"), "path", None),
+                "status_code": response.status_code,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+            },
         )
         return response

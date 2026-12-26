@@ -5,6 +5,7 @@ import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 from app.common.cache import ResultCache
+from app.common.tracing import traced
 from app.integrations.amazon.client import (
     AmazonBlockedError,
     AmazonClient,
@@ -86,6 +87,7 @@ class CompetitorService:
         self._cache.put(key, result)
         return result
 
+    @traced("worker.competitor_search")
     async def _search(self, asin: str, request: CompetitorsRequest) -> ProductCompetitors:
         target = await self._read(
             lambda: self._client.product_page(asin), lambda html: parse_target(html, asin)

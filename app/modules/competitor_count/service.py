@@ -5,6 +5,7 @@ from collections.abc import Coroutine
 from typing import Any
 
 from app.common.cache import ResultCache
+from app.common.tracing import traced
 from app.integrations.amazon.client import (
     AmazonBlockedError,
     AmazonClient,
@@ -61,6 +62,7 @@ class CompetitorCountService:
         self._llm = llm
         self._cache = cache
 
+    @traced("worker.competitor_count")
     async def count(self, request: CountRequest) -> CompetitorCount:
         key = request.model_dump_json(exclude={"refresh"})
         if not request.refresh and (saved := self._cache.get(key)):
@@ -125,6 +127,7 @@ class CompetitorCountService:
                 await asyncio.sleep(RETRY_DELAY_SECONDS)
         raise AssertionError("unreachable")
 
+    @traced("worker.noon_search")
     async def _noon(self, request: CountRequest) -> int:
         unique = {item.id: item for item in request.noon_listings or []}
         candidates = [Candidate(item.title, item.brand) for item in unique.values()]

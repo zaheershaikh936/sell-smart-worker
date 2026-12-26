@@ -2,6 +2,7 @@ import asyncio
 import logging
 
 from app.common.cache import ResultCache
+from app.common.tracing import traced
 from app.integrations.amazon.client import (
     AmazonBlockedError,
     AmazonClient,
@@ -21,6 +22,7 @@ class AmazonReviewService:
         self._client = client
         self._cache = cache
 
+    @traced("worker.review_collection")
     async def reviews(self, asin: str, refresh: bool = False) -> ProductReviews:
         if not refresh and (saved := self._cache.get(asin)):
             return saved

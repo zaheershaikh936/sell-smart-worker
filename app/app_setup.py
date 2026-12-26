@@ -32,7 +32,7 @@ from app.modules.scrapping.amazon.controller import router as amazon_router
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, settings.app_env)
     # Before FastAPI() is built, so Sentry can instrument it.
     init_monitoring(settings)
 
