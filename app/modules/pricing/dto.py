@@ -39,6 +39,7 @@ class SuggestPriceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", alias_generator=to_camel, populate_by_name=True)
 
     product_name: str = Field(min_length=2, max_length=200)
+    exact_listings_only: bool = False
     google_shopping: list[Listing] = Field(default=[], max_length=MAX_LISTINGS)
     amazon: list[Listing] = Field(default=[], max_length=MAX_LISTINGS)
     noon: list[Listing] = Field(default=[], max_length=MAX_LISTINGS)

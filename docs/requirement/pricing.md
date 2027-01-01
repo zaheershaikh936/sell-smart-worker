@@ -16,3 +16,6 @@ and Noon listings. Returns one number in AED in `data`.
 
 ## Change log
 - 2026-12-25: price suggestion added.
+- Confirmed products send `exactListingsOnly: true`. The worker uses the priced
+  matches supplied by the API and returns 404 when there are none. Web search
+  and model matching still apply to unconfirmed searches.
