@@ -63,6 +63,28 @@ def test_nothing_comparable_is_404(app: FastAPI) -> None:
     assert post(app, llm).status_code == 404
 
 
+def test_confirmed_product_with_no_matching_listings_is_404(app: FastAPI) -> None:
+    response = post(
+        app, LlmClient([]), {"productName": "Test Phone 256GB", "exactListingsOnly": True}
+    )
+
+    assert response.status_code == 404
+
+
+def test_confirmed_product_uses_only_supplied_prices(app: FastAPI) -> None:
+    response = post(
+        app,
+        LlmClient([]),
+        {
+            "productName": "Test Phone 256GB",
+            "exactListingsOnly": True,
+            "amazon": BODY["amazon"],
+        },
+    )
+
+    assert response.json()["data"] == 990.0
+
+
 def test_without_a_key_is_503(app: FastAPI) -> None:
     assert post(app, LlmClient([])).status_code == 503
 
